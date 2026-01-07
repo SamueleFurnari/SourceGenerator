@@ -1,5 +1,5 @@
-﻿using Microsoft.AspNetCore.Builder;
-using Web.Api;
+﻿using EndpointSourceGeneratorSample;
+using Microsoft.AspNetCore.Builder;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 

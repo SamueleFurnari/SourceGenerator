@@ -1,42 +1,48 @@
 ﻿using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Diagnostics;
 using System.CodeDom.Compiler;
 using System.Collections.Immutable;
 
 namespace EndpointSourceGenerator;
 
+/// <summary>
+/// A source generator that registers endpoint implementations.
+/// </summary>
 [Generator]
 public sealed class EndpointSourceGenerator
     : IIncrementalGenerator
 {
+    /// <inheritdoc/>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        // Individua le sole classi.
-        var endpointCandidates = context.SyntaxProvider
+        // Find all class declarations with the EndpointAttribute.
+        IncrementalValuesProvider<INamedTypeSymbol?> endpointCandidates = context.SyntaxProvider
             .CreateSyntaxProvider(
                 predicate: static (node, _) => node is ClassDeclarationSyntax,
                 transform: static (ctx, _) => GetEndpointSymbol(ctx))
             .Where(static type => type is not null);
 
-        // Colleziona gli endpoint individuati.
-        var endpoints = endpointCandidates.Collect();
+        // Collect all endpoint symbols.
+        IncrementalValueProvider<ImmutableArray<INamedTypeSymbol?>> endpoints = endpointCandidates.Collect();
 
-        // provider del namespace dalla configurazione MSBuild
-        var apiNamespaceProvider = context.AnalyzerConfigOptionsProvider
-            .Select((optionsProvider, _) =>
-            {
-                optionsProvider.GlobalOptions.TryGetValue("ApiRootNamespace", out var ns);
-                return ns ?? "Web.Api"; // fallback
-            });
+        // Read the root namespace from the project configuration.
+        IncrementalValueProvider<string> rootNamespace = context
+            .AnalyzerConfigOptionsProvider
+            .Select((AnalyzerConfigOptionsProvider analyzerConfigOptionsProvider, CancellationToken _) =>
+                analyzerConfigOptionsProvider.GlobalOptions.TryGetValue("build_property.RootNamespace", out var nameSpace)
+                 ? nameSpace
+                 : "EndpointSourceGenerator");
 
 
-        // Genera il codice sorgente.
-        var combinedProvider = endpoints.Combine(apiNamespaceProvider);
+        // Add root namespace to the collected endpoints.
+        IncrementalValueProvider<(ImmutableArray<INamedTypeSymbol?> Left, string Right)> combinedProvider = endpoints.Combine(rootNamespace);
 
+        // Generate the source code.
         context.RegisterSourceOutput(combinedProvider, (spc, tuple) =>
         {
-            var (endpointsArray, apiNamespace) = tuple;
-            GenerateSource(spc, endpointsArray, apiNamespace);
+            (ImmutableArray<INamedTypeSymbol?> endpointsArray, string? apiNamespace) = tuple;
+            GenerateSource(spc, endpointsArray!, apiNamespace);
         });
     }
 
@@ -96,7 +102,7 @@ public sealed class EndpointSourceGenerator
 
         foreach (INamedTypeSymbol endpoint in endpoints
             .Distinct(SymbolEqualityComparer.Default)
-            .OrderBy(e => e.ToDisplayString()).Cast<INamedTypeSymbol>())
+            .OrderBy(e => e?.ToDisplayString()).Cast<INamedTypeSymbol>())
         {
             var iface = endpoint.AllInterfaces.Single();
             var ifaceName = iface.ToDisplayString(
