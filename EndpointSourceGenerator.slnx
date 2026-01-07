@@ -3,9 +3,9 @@
     <File Path="README.md" />
   </Folder>
   <Folder Name="/src/">
-    <Project Path="EndpointSourceGenerator/EndpointSourceGenerator.csproj" />
+    <Project Path="src/EndpointSourceGenerator/EndpointSourceGenerator.csproj" />
   </Folder>
   <Folder Name="/src/sample/">
-    <Project Path="EndpointSourceGeneratorSample/EndpointSourceGeneratorSample.csproj" />
+    <Project Path="src/sample/EndpointSourceGeneratorSample/EndpointSourceGeneratorSample.csproj" />
   </Folder>
 </Solution>
